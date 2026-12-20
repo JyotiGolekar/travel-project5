@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Travel Management</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+<nav class="navbar navbar-expand navbar-dark bg-dark mb-4">
+  <div class="container">
+    <a class="navbar-brand" href="{{ url_for('index') }}">Travel Manager</a>
+    <ul class="navbar-nav ms-auto">
+      <li class="nav-item"><a class="nav-link {% if view == 'bookings' %}active{% endif %}" href="{{ url_for('index', view='bookings') }}">Bookings</a></li>
+      <li class="nav-item"><a class="nav-link {% if view == 'destinations' %}active{% endif %}" href="{{ url_for('index', view='destinations') }}">Destinations</a></li>
+      <li class="nav-item"><a class="nav-link {% if view == 'packages' %}active{% endif %}" href="{{ url_for('index', view='packages') }}">Packages</a></li>
+      <li class="nav-item"><a class="nav-link {% if view == 'history' %}active{% endif %}" href="{{ url_for('index', view='history') }}">Customer History</a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('dashboard') }}">Dashboard</a></li>
+    </ul>
+  </div>
+</nav>
+
+<div class="container mb-5">
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+      <div class="alert alert-{{ category }}" role="alert">{{ message }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  {# ======================= BOOKINGS ======================= #}
+  {% if view == 'bookings' %}
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header fw-bold">
+      {% if edit_id %}Update Booking #{{ edit_id }}{% else %}Add New Booking{% endif %}
+    </div>
+    <div class="card-body">
+      {% if not destinations or not packages %}
+        <div class="alert alert-warning mb-0">
+          Add at least one destination and one package before creating bookings.
+        </div>
+      {% else %}
+      <form method="post"
+            action="{% if edit_id %}{{ url_for('update_booking', booking_id=edit_id) }}{% else %}{{ url_for('add_booking') }}{% endif %}">
+        {% if edit_id %}<input type="hidden" name="edit_id" value="{{ edit_id }}">{% endif %}
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label" for="customer_name">Customer Name</label>
+            <input type="text" class="form-control" id="customer_name" name="customer_name"
+                   value="{{ form.get('customer_name', '') }}" required minlength="2" maxlength="60"
+                   pattern="[A-Za-z][A-Za-z .'\-]{1,59}" title="Letters, spaces, . ' - only">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="email">Email</label>
+            <input type="email" class="form-control" id="email" name="email"
+                   value="{{ form.get('email', '') }}" required placeholder="name@example.com">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="phone">Phone</label>
+            <input type="tel" class="form-control" id="phone" name="phone"
+                   value="{{ form.get('phone', '') }}" required maxlength="13"
+                   pattern="(\+91)?[6-9][0-9]{9}" title="10-digit mobile number starting with 6-9"
+                   placeholder="9876543210">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="destination_id">Destination</label>
+            <select class="form-select" id="destination_id" name="destination_id" required>
+              <option value="">Select...</option>
+              {% for d in destinations %}
+                <option value="{{ d.id }}" {% if form.get('destination_id')|string == d.id|string %}selected{% endif %}>
+                  {{ d.name }} - {{ d.category }} (₹{{ '{:,}'.format(d.price_per_day) }}/person/day)
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="package_id">Travel Package</label>
+            <select class="form-select" id="package_id" name="package_id" required>
+              <option value="">Select...</option>
+              {% for p in packages %}
+                <option value="{{ p.id }}" {% if form.get('package_id')|string == p.id|string %}selected{% endif %}>
+                  {{ p.name }} (+₹{{ '{:,}'.format(p.price_per_day) }}/person/day)
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="persons">Number of Persons</label>
+            <input type="number" class="form-control" id="persons" name="persons"
+                   value="{{ form.get('persons', '') }}" required min="1" max="{{ max_persons }}">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="start_date">Start Date</label>
+            <input type="date" class="form-control" id="start_date" name="start_date"
+                   value="{{ form.get('start_date', '') }}" required
+                   {% if not edit_id %}min="{{ today }}"{% endif %}>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="end_date">End Date</label>
+            <input type="date" class="form-control" id="end_date" name="end_date"
+                   value="{{ form.get('end_date', '') }}" required>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="status">Status</label>
+            <select class="form-select" id="status" name="status">
+              {% for s in statuses %}
+                <option value="{{ s }}" {% if form.get('status', 'Pending') == s %}selected{% endif %}>{{ s }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-12">
+            <div class="form-text mb-2">
+              Total cost = (destination rate + package rate) &times; persons &times; days.
+              Days include both the start and end date. Use "Preview Cost" to see the total before saving.
+            </div>
+            <button type="submit" class="btn btn-primary">
+              {% if edit_id %}Update Booking{% else %}Add Booking{% endif %}
+            </button>
+            <button type="submit" class="btn btn-outline-info" formaction="{{ url_for('preview') }}">Preview Cost</button>
+            {% if edit_id %}<a href="{{ url_for('index', view='bookings') }}" class="btn btn-secondary">Cancel</a>{% endif %}
+          </div>
+        </div>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Search + filter -->
+  <form method="get" action="{{ url_for('index') }}" class="row g-2 mb-3">
+    <input type="hidden" name="view" value="bookings">
+    <div class="col-md-4">
+      <input type="text" name="q" class="form-control" value="{{ q }}"
+             placeholder="Search name, email, phone or destination">
+    </div>
+    <div class="col-md-2">
+      <select name="destination_id" class="form-select">
+        <option value="">All destinations</option>
+        {% for d in destinations %}
+          <option value="{{ d.id }}" {% if f_dest == d.id %}selected{% endif %}>{{ d.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <select name="package_id" class="form-select">
+        <option value="">All packages</option>
+        {% for p in packages %}
+          <option value="{{ p.id }}" {% if f_pkg == p.id %}selected{% endif %}>{{ p.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <select name="status" class="form-select">
+        <option value="">All statuses</option>
+        {% for s in statuses %}
+          <option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2 d-grid d-md-flex gap-2">
+      <button class="btn btn-dark" type="submit">Filter</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('index', view='bookings') }}">Reset</a>
+    </div>
+  </form>
+
+  <div class="card shadow-sm mb-3">
+    <div class="table-responsive">
+      <table class="table table-striped table-hover align-middle mb-0">
+        <thead class="table-dark">
+          <tr>
+            <th>#</th><th>Customer</th><th>Contact</th><th>Destination</th><th>Package</th>
+            <th>Persons</th><th>Dates</th><th>Days</th><th>Total (₹)</th><th>Status</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in bookings %}
+          <tr>
+            <td>{{ b.id }}</td>
+            <td>{{ b.customer_name }}</td>
+            <td>{{ b.email }}<br><small class="text-muted">{{ b.phone }}</small></td>
+            <td>{{ b.destination }}<br><span class="badge text-bg-info">{{ b.category }}</span></td>
+            <td>{{ b.package }}</td>
+            <td>{{ b.persons }}</td>
+            <td class="text-nowrap">{{ b.start_date }}<br>{{ b.end_date }}</td>
+            <td>{{ b.days }}</td>
+            <td>{{ '{:,}'.format(b.total_cost) }}</td>
+            <td>
+              <span class="badge
+                {% if b.status == 'Confirmed' %}text-bg-success
+                {% elif b.status == 'Pending' %}text-bg-warning
+                {% else %}text-bg-danger{% endif %}">{{ b.status }}</span>
+            </td>
+            <td class="text-end text-nowrap">
+              <a class="btn btn-sm btn-outline-secondary"
+                 href="{{ url_for('index', view='history', customer=b.email) }}">History</a>
+              <a class="btn btn-sm btn-outline-primary"
+                 href="{{ url_for('index', view='bookings', edit=b.id, page=page, **args) }}">Edit</a>
+              <form method="post" action="{{ url_for('delete_booking', booking_id=b.id) }}" class="d-inline">
+                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="11" class="text-center text-muted py-4">No bookings found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="d-flex justify-content-between align-items-center">
+    <span class="text-muted">{{ total_rows }} booking(s) &middot; Page {{ page }} of {{ total_pages }}</span>
+    <nav aria-label="Bookings pagination">
+      <ul class="pagination mb-0">
+        <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+          <a class="page-link" href="{{ url_for('index', view='bookings', page=page - 1, **args) }}">Previous</a>
+        </li>
+        {% for n in range(1, total_pages + 1) %}
+          <li class="page-item {% if n == page %}active{% endif %}">
+            <a class="page-link" href="{{ url_for('index', view='bookings', page=n, **args) }}">{{ n }}</a>
+          </li>
+        {% endfor %}
+        <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
+          <a class="page-link" href="{{ url_for('index', view='bookings', page=page + 1, **args) }}">Next</a>
+        </li>
+      </ul>
+    </nav>
+  </div>
+
+  {# ======================= DESTINATIONS ======================= #}
+  {% elif view == 'destinations' %}
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header fw-bold">
+      {% if edit_id %}Update Destination #{{ edit_id }}{% else %}Add New Destination{% endif %}
+    </div>
+    <div class="card-body">
+      <form method="post"
+            action="{% if edit_id %}{{ url_for('update_destination', dest_id=edit_id) }}{% else %}{{ url_for('add_destination') }}{% endif %}">
+        <div class="row g-3">
+          <div class="col-md-3">
+            <label class="form-label" for="d_name">Destination Name</label>
+            <input type="text" class="form-control" id="d_name" name="name" required minlength="2" maxlength="60"
+                   value="{{ form.get('name', '') }}">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="d_country">Country</label>
+            <input type="text" class="form-control" id="d_country" name="country" required minlength="2" maxlength="60"
+                   value="{{ form.get('country', '') }}">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="d_category">Travel Category</label>
+            <select class="form-select" id="d_category" name="category" required>
+              <option value="">Select...</option>
+              {% for c in categories %}
+                <option value="{{ c }}" {% if form.get('category') == c %}selected{% endif %}>{{ c }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="d_price">Price / person / day (₹)</label>
+            <input type="number" class="form-control" id="d_price" name="price_per_day" required min="1" max="1000000"
+                   value="{{ form.get('price_per_day', '') }}">
+          </div>
+          <div class="col-12">
+            <button type="submit" class="btn btn-primary">{% if edit_id %}Update Destination{% else %}Add Destination{% endif %}</button>
+            {% if edit_id %}<a href="{{ url_for('index', view='destinations') }}" class="btn btn-secondary">Cancel</a>{% endif %}
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-striped table-hover align-middle mb-0">
+        <thead class="table-dark">
+          <tr><th>#</th><th>Destination</th><th>Country</th><th>Category</th><th>₹ / person / day</th><th>Bookings</th><th class="text-end">Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for d in destinations %}
+          <tr>
+            <td>{{ d.id }}</td><td>{{ d.name }}</td><td>{{ d.country }}</td>
+            <td><span class="badge text-bg-info">{{ d.category }}</span></td>
+            <td>{{ '{:,}'.format(d.price_per_day) }}</td>
+            <td>{{ d.booking_count }}</td>
+            <td class="text-end text-nowrap">
+              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('index', view='destinations', edit=d.id) }}">Edit</a>
+              <form method="post" action="{{ url_for('delete_destination', dest_id=d.id) }}" class="d-inline">
+                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" class="text-center text-muted py-4">No destinations yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {# ======================= PACKAGES ======================= #}
+  {% elif view == 'packages' %}
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header fw-bold">
+      {% if edit_id %}Update Package #{{ edit_id }}{% else %}Add New Package{% endif %}
+    </div>
+    <div class="card-body">
+      <form method="post"
+            action="{% if edit_id %}{{ url_for('update_package', pkg_id=edit_id) }}{% else %}{{ url_for('add_package') }}{% endif %}">
+        <div class="row g-3">
+          <div class="col-md-3">
+            <label class="form-label" for="p_name">Package Name</label>
+            <input type="text" class="form-control" id="p_name" name="name" required minlength="2" maxlength="60"
+                   value="{{ form.get('name', '') }}">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="p_desc">Description</label>
+            <input type="text" class="form-control" id="p_desc" name="description" maxlength="200"
+                   value="{{ form.get('description', '') }}">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="p_price">Add-on / person / day (₹)</label>
+            <input type="number" class="form-control" id="p_price" name="price_per_day" required min="1" max="1000000"
+                   value="{{ form.get('price_per_day', '') }}">
+          </div>
+          <div class="col-12">
+            <button type="submit" class="btn btn-primary">{% if edit_id %}Update Package{% else %}Add Package{% endif %}</button>
+            {% if edit_id %}<a href="{{ url_for('index', view='packages') }}" class="btn btn-secondary">Cancel</a>{% endif %}
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-striped table-hover align-middle mb-0">
+        <thead class="table-dark">
+          <tr><th>#</th><th>Package</th><th>Description</th><th>₹ / person / day</th><th>Bookings</th><th class="text-end">Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for p in packages %}
+          <tr>
+            <td>{{ p.id }}</td><td>{{ p.name }}</td><td>{{ p.description }}</td>
+            <td>{{ '{:,}'.format(p.price_per_day) }}</td>
+            <td>{{ p.booking_count }}</td>
+            <td class="text-end text-nowrap">
+              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('index', view='packages', edit=p.id) }}">Edit</a>
+              <form method="post" action="{{ url_for('delete_package', pkg_id=p.id) }}" class="d-inline">
+                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="text-center text-muted py-4">No packages yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {# ======================= CUSTOMER HISTORY ======================= #}
+  {% elif view == 'history' %}
+
+  <h4 class="mb-3">Customer Booking History</h4>
+  <form method="get" action="{{ url_for('index') }}" class="row g-2 mb-4">
+    <input type="hidden" name="view" value="history">
+    <div class="col-md-8">
+      <input type="text" name="customer" class="form-control" value="{{ customer }}"
+             placeholder="Enter the customer's email or 10-digit phone number" required>
+    </div>
+    <div class="col-md-4 d-grid d-md-flex gap-2">
+      <button class="btn btn-dark" type="submit">Show History</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('index', view='history') }}">Reset</a>
+    </div>
+  </form>
+
+  {% if not customer %}
+    <div class="alert alert-secondary">Search by email or phone to see all bookings of a customer.</div>
+  {% elif not history %}
+    <div class="alert alert-warning">No bookings found for "{{ customer }}".</div>
+  {% else %}
+    <div class="row g-3 mb-3">
+      <div class="col-6 col-md-3"><div class="card text-bg-primary shadow-sm"><div class="card-body">
+        <div class="small">Customer</div><div class="fs-5 fw-bold">{{ history[0].customer_name }}</div></div></div></div>
+      <div class="col-6 col-md-3"><div class="card text-bg-dark shadow-sm"><div class="card-body">
+        <div class="small">Total Bookings</div><div class="fs-4 fw-bold">{{ hist.total }}</div></div></div></div>
+      <div class="col-6 col-md-3"><div class="card text-bg-success shadow-sm"><div class="card-body">
+        <div class="small">Confirmed Spend</div><div class="fs-4 fw-bold">₹{{ '{:,}'.format(hist.spent) }}</div></div></div></div>
+      <div class="col-6 col-md-3"><div class="card text-bg-warning shadow-sm"><div class="card-body">
+        <div class="small">Pending Value / Cancelled</div>
+        <div class="fs-5 fw-bold">₹{{ '{:,}'.format(hist.pending) }} / {{ hist.cancelled }}</div></div></div></div>
+    </div>
+
+    <div class="card shadow-sm">
+      <div class="table-responsive">
+        <table class="table table-striped align-middle mb-0">
+          <thead class="table-dark">
+            <tr><th>#</th><th>Destination</th><th>Package</th><th>Persons</th><th>Dates</th><th>Days</th><th>Total (₹)</th><th>Status</th><th class="text-end">Action</th></tr>
+          </thead>
+          <tbody>
+            {% for b in history %}
+            <tr>
+              <td>{{ b.id }}</td>
+              <td>{{ b.destination }} <span class="badge text-bg-info">{{ b.category }}</span></td>
+              <td>{{ b.package }}</td>
+              <td>{{ b.persons }}</td>
+              <td class="text-nowrap">{{ b.start_date }} to {{ b.end_date }}</td>
+              <td>{{ b.days }}</td>
+              <td>{{ '{:,}'.format(b.total_cost) }}</td>
+              <td>
+                <span class="badge
+                  {% if b.status == 'Confirmed' %}text-bg-success
+                  {% elif b.status == 'Pending' %}text-bg-warning
+                  {% else %}text-bg-danger{% endif %}">{{ b.status }}</span>
+              </td>
+              <td class="text-end">
+                <a class="btn btn-sm btn-outline-primary" href="{{ url_for('index', view='bookings', edit=b.id) }}">Edit</a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+
+  {% endif %}
+
+</div>
+</body>
+</html>

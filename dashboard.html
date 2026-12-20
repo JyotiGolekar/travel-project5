@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Travel Management - Dashboard</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+<nav class="navbar navbar-expand navbar-dark bg-dark mb-4">
+  <div class="container">
+    <a class="navbar-brand" href="{{ url_for('index') }}">Travel Manager</a>
+    <ul class="navbar-nav ms-auto">
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('index', view='bookings') }}">Bookings</a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('index', view='destinations') }}">Destinations</a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('index', view='packages') }}">Packages</a></li>
+      <li class="nav-item"><a class="nav-link" href="{{ url_for('index', view='history') }}">Customer History</a></li>
+      <li class="nav-item"><a class="nav-link active" href="{{ url_for('dashboard') }}">Dashboard</a></li>
+    </ul>
+  </div>
+</nav>
+
+<div class="container mb-5">
+  <h3 class="mb-4">Travel Analytics Dashboard</h3>
+
+  <!-- Summary cards -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="card text-bg-primary shadow-sm"><div class="card-body">
+        <div class="small">Total Bookings</div>
+        <div class="fs-3 fw-bold">{{ summary.total }}</div>
+        <div class="small">{{ summary.confirmed }} confirmed &middot; {{ summary.pending }} pending &middot; {{ summary.cancelled }} cancelled</div>
+      </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card text-bg-success shadow-sm"><div class="card-body">
+        <div class="small">Revenue (confirmed)</div>
+        <div class="fs-3 fw-bold">₹{{ '{:,}'.format(summary.revenue) }}</div>
+      </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card text-bg-warning shadow-sm"><div class="card-body">
+        <div class="small">Pending Value</div>
+        <div class="fs-3 fw-bold">₹{{ '{:,}'.format(summary.pending_value) }}</div>
+      </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card text-bg-info shadow-sm"><div class="card-body">
+        <div class="small">Travellers (excl. cancelled)</div>
+        <div class="fs-3 fw-bold">{{ summary.travellers }}</div>
+      </div></div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="row g-4 mb-4">
+    <div class="col-md-6">
+      <div class="card shadow-sm"><div class="card-header fw-bold">Popular Destinations (bookings)</div>
+        <div class="card-body"><canvas id="popChart"></canvas></div></div>
+    </div>
+    <div class="col-md-6">
+      <div class="card shadow-sm"><div class="card-header fw-bold">Travel Categories</div>
+        <div class="card-body"><canvas id="catChart"></canvas></div></div>
+    </div>
+    <div class="col-md-6">
+      <div class="card shadow-sm"><div class="card-header fw-bold">Monthly Revenue (₹, confirmed, by start date)</div>
+        <div class="card-body"><canvas id="revChart"></canvas></div></div>
+    </div>
+    <div class="col-md-6">
+      <div class="card shadow-sm"><div class="card-header fw-bold">Booking Status</div>
+        <div class="card-body"><canvas id="statusChart"></canvas></div></div>
+    </div>
+  </div>
+
+  <!-- Top destinations table -->
+  <div class="card shadow-sm">
+    <div class="card-header fw-bold">Top Destinations</div>
+    <div class="table-responsive">
+      <table class="table table-striped mb-0">
+        <thead class="table-dark"><tr><th>Destination</th><th>Active Bookings</th><th>Confirmed Revenue (₹)</th></tr></thead>
+        <tbody>
+          {% for p in popular %}
+          <tr><td>{{ p.name }}</td><td>{{ p.cnt }}</td><td>{{ '{:,}'.format(p.revenue) }}</td></tr>
+          {% else %}
+          <tr><td colspan="3" class="text-center text-muted py-3">No booking data yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+  const colors = ["#0d6efd", "#198754", "#ffc107", "#dc3545", "#6f42c1", "#fd7e14", "#20c997"];
+
+  new Chart(document.getElementById("popChart"), {
+    type: "bar",
+    data: { labels: {{ pop_labels | tojson }},
+            datasets: [{ label: "Bookings", data: {{ pop_counts | tojson }}, backgroundColor: colors }] },
+    options: { plugins: { legend: { display: false } },
+               scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+  });
+
+  new Chart(document.getElementById("catChart"), {
+    type: "doughnut",
+    data: { labels: {{ cat_labels | tojson }},
+            datasets: [{ data: {{ cat_counts | tojson }}, backgroundColor: colors }] }
+  });
+
+  new Chart(document.getElementById("revChart"), {
+    type: "line",
+    data: { labels: {{ month_labels | tojson }},
+            datasets: [{ label: "Revenue (₹)", data: {{ month_revenue | tojson }},
+                         borderColor: "#198754", tension: 0.3, fill: false }] },
+    options: { scales: { y: { beginAtZero: true } } }
+  });
+
+  new Chart(document.getElementById("statusChart"), {
+    type: "pie",
+    data: { labels: {{ status_labels | tojson }},
+            datasets: [{ data: {{ status_counts | tojson }}, backgroundColor: ["#198754", "#ffc107", "#dc3545"] }] }
+  });
+</script>
+</body>
+</html>
